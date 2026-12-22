@@ -102,3 +102,26 @@ test("schedule creates, enables and moves the daily", async () => {
   assert.equal(rows.length, 0, "a deleted schedule stays deleted on launch");
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("the config sets when a new schedule runs, or that none is created", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "summarizer-"));
+  const statePath = join(dir, "state.json");
+  const created: Array<{ triggers: Array<{ expression: string }> }> = [];
+  const fake = {
+    schedules: async (): Promise<ScheduleRow[]> => [],
+    createSchedule: async (body: unknown) => {
+      created.push(body as (typeof created)[number]);
+      return { id: "n", prompt: "" };
+    },
+  };
+  await ensureSchedules(fake, parseSummarizerConfig('{"schedule":false}'), daemon, statePath);
+  assert.equal(created.length, 0);
+  await ensureSchedules(fake, parseSummarizerConfig('{"schedule":"12am"}'), daemon, statePath);
+  assert.equal(created[0]!.triggers[0]!.expression, "0 0 * * *");
+  await ensureSchedules(fake, parseSummarizerConfig('{"schedule":"12am"}'), daemon, statePath);
+  assert.equal(created.length, 2, "a named time recreates a missing schedule");
+  await ensureSchedules(fake, parseSummarizerConfig(undefined), daemon, statePath);
+  assert.equal(created.length, 2);
+  assert.throws(() => parseSummarizerConfig('{"schedule":"noon"}'), /"schedule" must be/);
+  rmSync(dir, { recursive: true, force: true });
+});

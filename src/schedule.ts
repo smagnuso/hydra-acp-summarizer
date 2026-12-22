@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { sideOf, type DaemonConfig, type SummarizerConfig } from "./config.js";
+import { DEFAULT_TIME, sideOf, type DaemonConfig, type SummarizerConfig } from "./config.js";
 import type { Daemon, ScheduleRow } from "./daemon.js";
 import { summarizerArgs } from "./render.js";
+import { readTime, type TimeOfDay } from "./time.js";
 import { logger } from "./util/log.js";
 
 const log = logger("schedule");
@@ -10,33 +11,16 @@ const log = logger("schedule");
 export const DAILY_PROMPT = "/hydra summarizer daily";
 const USAGE = "Usage: /hydra summarizer schedule [time], e.g. 11am, 11:30pm or 23:00";
 
-export interface TimeOfDay {
-  hour: number;
-  minute: number;
-}
-
-const DEFAULT_TIME: TimeOfDay = { hour: 3, minute: 0 };
-
 interface State {
   schedules: string[];
 }
 
 export function parseTime(text: string): TimeOfDay {
-  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(text.trim());
-  // A bare number is ambiguous, so it needs minutes or am/pm.
-  if (!m || (m[2] === undefined && m[3] === undefined)) {
+  const time = readTime(text);
+  if (!time) {
     throw new Error(USAGE);
   }
-  let hour = Number(m[1]);
-  const minute = Number(m[2] ?? 0);
-  const half = m[3]?.toLowerCase();
-  if (minute > 59 || (half ? hour < 1 || hour > 12 : hour > 23)) {
-    throw new Error(USAGE);
-  }
-  if (half) {
-    hour = (hour % 12) + (half === "pm" ? 12 : 0);
-  }
-  return { hour, minute };
+  return time;
 }
 
 // One log session per side. Each needs an agent on that side, because the
@@ -111,21 +95,25 @@ function markCreated(path: string, side: string): void {
   writeFileSync(path, `${JSON.stringify(state)}\n`, { mode: 0o600 });
 }
 
-// Creates each side's schedule once. A schedule the user later edits, disables
-// or deletes is left alone.
+// Creates each side's schedule once, or whenever it is missing if the config
+// names a time. An existing schedule is never changed here.
 export async function ensureSchedules(
   daemon: Pick<Daemon, "schedules" | "createSchedule">,
   config: SummarizerConfig,
   daemonConfig: DaemonConfig,
   statePath: string,
 ): Promise<void> {
+  // Nothing is recorded, so turning it back on creates the schedule.
+  if (config.schedule === false) {
+    return;
+  }
   const created = readState(statePath).schedules;
   for (const [side, agentId] of sideAgents(config, daemonConfig)) {
-    if (created.includes(side)) {
+    if (!config.scheduleRequested && created.includes(side)) {
       continue;
     }
     if (dailySchedules(await daemon.schedules(), side, config, daemonConfig).length === 0) {
-      await daemon.createSchedule(createBody(side, agentId, DEFAULT_TIME));
+      await daemon.createSchedule(createBody(side, agentId, config.schedule));
       log.info(`created daily schedule for side ${side}`);
     }
     markCreated(statePath, side);
@@ -161,7 +149,7 @@ export async function scheduleDaily(
     if (!agents.has(side)) {
       throw new Error(`no agent is configured to run the schedule for side "${side}"`);
     }
-    const row = await daemon.createSchedule(createBody(side, agents.get(side), time ?? DEFAULT_TIME));
+    const row = await daemon.createSchedule(createBody(side, agents.get(side), time ?? (config.schedule || DEFAULT_TIME)));
     markCreated(statePath, side);
     return describe(row);
   }

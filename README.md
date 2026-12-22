@@ -6,7 +6,6 @@ Session and daily summaries for [hydra-acp](https://github.com/smagnuso/hydra-ac
 | --- | --- |
 | `/hydra summarizer` | summarizes this session |
 | `/hydra summarizer daily` | where each session active in the last 24 hours stands |
-| `/hydra summarizer` in a daily log session | rolls up the past daily summaries |
 | `/hydra summarizer schedule [time]` | creates or enables the daily schedule, moving it to `time` if given (`11am`, `23:00`) |
 
 ## Install
@@ -50,6 +49,13 @@ Optional, in `~/.hydra-acp/summarizer.conf` (JSON). Without it, the daemon's
   sessions that use the same summarizer as the session you run it in.
 - In a summarizer, `agent`, `model` and `mode` are applied first; other keys are
   sent as agent config options.
+- `schedule` controls automatic creation of the daily schedule:
+  - left out: created once at 3am; if you delete it, it stays deleted
+  - a time (same formats as the command): created at that time whenever missing
+  - `false`: none is created
+
+  None of these changes or removes an existing schedule, so `false` does not stop
+  one already running. Disable it with `/hydra schedule`.
 - `concurrency` (3), `timeoutSeconds` (180) and `maxSliceChars` (150000) are
   optional top-level limits.
 

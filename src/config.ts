@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readTime, type TimeOfDay } from "./time.js";
 
 export interface Env {
   daemonUrl: string;
@@ -25,6 +26,11 @@ export interface SummarizerConfig {
   concurrency: number;
   timeoutSeconds: number;
   maxSliceChars: number;
+  // When a new daily schedule runs. False creates none on its own.
+  schedule: TimeOfDay | false;
+  // A time written in the config asks for the schedule, so it is recreated if
+  // missing.
+  scheduleRequested: boolean;
 }
 
 // The parts of GET /v1/config this extension reads.
@@ -36,6 +42,7 @@ export interface DaemonConfig {
 }
 
 const DEFAULT_SIDE = "default";
+export const DEFAULT_TIME: TimeOfDay = { hour: 3, minute: 0 };
 
 export function loadEnv(env: NodeJS.ProcessEnv = process.env): Env {
   const daemonUrl = (env.HYDRA_ACP_DAEMON_URL ?? "http://127.0.0.1:8765").replace(/\/$/, "");
@@ -60,8 +67,24 @@ function positive(value: unknown, fallback: number): number {
   return typeof value === "number" && value > 0 ? value : fallback;
 }
 
+function scheduleTime(value: unknown): TimeOfDay | false {
+  if (value === undefined) {
+    return DEFAULT_TIME;
+  }
+  if (value === false) {
+    return false;
+  }
+  const time = typeof value === "string" ? readTime(value) : undefined;
+  if (!time) {
+    throw new Error(`"schedule" must be false or a time such as "3am" or "23:00"`);
+  }
+  return time;
+}
+
 export function parseSummarizerConfig(text: string | undefined): SummarizerConfig {
-  const raw = (text === undefined ? {} : JSON.parse(text)) as Partial<SummarizerConfig>;
+  const raw = (text === undefined ? {} : JSON.parse(text)) as Partial<
+    Omit<SummarizerConfig, "schedule" | "scheduleRequested"> & { schedule: unknown }
+  >;
   const summarizers = raw.summarizers ?? {};
   const overrides = raw.overrides ?? {};
   const summarizer = raw.summarizer ?? DEFAULT_SIDE;
@@ -82,6 +105,8 @@ export function parseSummarizerConfig(text: string | undefined): SummarizerConfi
     concurrency: positive(raw.concurrency, 3),
     timeoutSeconds: positive(raw.timeoutSeconds, 180),
     maxSliceChars: positive(raw.maxSliceChars, 150_000),
+    schedule: scheduleTime(raw.schedule),
+    scheduleRequested: typeof raw.schedule === "string",
   };
 }
 
