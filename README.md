@@ -1,0 +1,63 @@
+# hydra-acp-summarizer
+
+Session and daily summaries for [hydra-acp](https://github.com/smagnuso/hydra-acp).
+
+| Command | Does |
+| --- | --- |
+| `/hydra summarizer` | summarizes this session |
+| `/hydra summarizer daily` | where each session active in the last 24 hours stands |
+| `/hydra summarizer` in a daily log session | rolls up the past daily summaries |
+| `/hydra summarizer schedule [time]` | creates or enables the daily schedule, moving it to `time` if given (`11am`, `23:00`) |
+
+## Install
+
+```
+npm install
+npm run build
+hydra-acp extension add hydra-acp-summarizer --command node --args "$PWD/dist/index.js"
+hydra-acp extension start hydra-acp-summarizer
+```
+
+On first start it creates a **Daily summary** schedule for 3am, which spends
+money every day. Disable or delete it with `/hydra schedule` or
+`hydra schedule`; it is not recreated unless you run
+`/hydra summarizer schedule`.
+
+## Cost and caching
+
+Each summarized session takes one short model call in a hidden session. The
+digest is cached on the session: nothing new means no call, and new turns are
+sent along with the old digest. It is rebuilt from the full history every 10
+updates.
+
+## Config
+
+Optional, in `~/.hydra-acp/summarizer.conf` (JSON). Without it, the daemon's
+`synopsisAgent` and `synopsisModel` are used if set, else its default agent.
+
+```json
+{
+  "summarizer": "work",
+  "overrides": { "claude-personal": "personal" },
+  "summarizers": {
+    "work": { "agent": "opencode-dev" },
+    "personal": { "agent": "claude-personal", "mode": "plan", "effort": "low" }
+  }
+}
+```
+
+- `overrides` maps a session's agent to a summarizer. `daily` only covers
+  sessions that use the same summarizer as the session you run it in.
+- In a summarizer, `agent`, `model` and `mode` are applied first; other keys are
+  sent as agent config options.
+- `concurrency` (3), `timeoutSeconds` (180) and `maxSliceChars` (150000) are
+  optional top-level limits.
+
+## Privacy
+
+Summaries of your transcripts are sent to the summarizing agent and stored in
+plain text under `~/.hydra-acp/`. Summary sessions run in the daemon's
+`defaultCwd`, with every permission request rejected and any tool call ending the
+pass. **Neither prevents a first tool call by an agent that does not ask.** A
+transcript carrying injected instructions could make such an agent run commands.
+Configure a summarizer whose agent cannot, or will not, use tools.
