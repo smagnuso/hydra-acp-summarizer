@@ -5,7 +5,7 @@ Brief for AI agents working in this repo.
 ## What this is
 
 `hydra-acp-summarizer`, a Hydra **extension** that summarizes sessions on
-request (`/hydra summarizer`) and daily (`/hydra summarizer daily`, on a
+request (`/hydra summarizer`) and daily (`/hydra summarizer sessions`, on a
 schedule). The wire protocol lives in `hydra-acp/cli` (`PROTOCOL.md`).
 
 ## Layout

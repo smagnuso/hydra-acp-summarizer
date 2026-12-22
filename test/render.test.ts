@@ -5,8 +5,8 @@ import { History } from "./helpers.js";
 
 test("summarizerArgs recognizes every way of typing the command", () => {
   assert.equal(summarizerArgs("/hydra summarizer"), "");
-  assert.equal(summarizerArgs("/hydra hydra-acp-summarizer daily"), "daily");
-  assert.equal(summarizerArgs("/summarizer daily"), "daily");
+  assert.equal(summarizerArgs("/hydra hydra-acp-summarizer sessions"), "sessions");
+  assert.equal(summarizerArgs("/summarizer sessions"), "sessions");
   assert.equal(summarizerArgs("/hydra summarizers"), undefined);
   assert.equal(summarizerArgs("please run /hydra summarizer"), undefined);
 });
@@ -40,10 +40,13 @@ test("capped keeps the head and the most recent blocks within the limit", () => 
   assert.ok(out.endsWith("c".repeat(50)));
 });
 
-test("dailyReplies returns only replies to the daily command", () => {
+test("dailyReplies returns only one-day sessions replies", () => {
   const h = new History()
-    .prompt("/hydra summarizer daily")
+    .prompt("/hydra summarizer sessions")
     .say("\nDaily summary, last 24h (1 session)\n", undefined, true)
+    .done()
+    .prompt("/hydra summarizer sessions 7d")
+    .say("Session summary, last 7d", undefined, true)
     .done()
     .prompt("/hydra summarizer")
     .say("rollup text", undefined, true)

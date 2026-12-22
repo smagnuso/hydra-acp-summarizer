@@ -12,7 +12,11 @@ const log = logger("main");
 
 const COMMANDS = [
   { verb: "", description: "Summarize this session (in a daily log: roll up past days)" },
-  { verb: "daily", description: "Summarize all sessions active in the last 24 hours" },
+  {
+    verb: "sessions",
+    argsHint: "[window]",
+    description: "Summarize sessions active in the last day, or e.g. 3d",
+  },
   { verb: "schedule", argsHint: "[time]", description: "Schedule the daily summary, e.g. 11am" },
 ];
 

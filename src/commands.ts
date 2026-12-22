@@ -17,16 +17,15 @@ import {
   realTurns,
   renderSession,
   renderTurn,
-  summarizerArgs,
+  isSessionsCommand,
   type Turn,
 } from "./render.js";
-import { formatDaily, formatSession, type Entry } from "./report.js";
+import { formatSession, formatSessions, type Entry } from "./report.js";
 import { scheduleDaily } from "./schedule.js";
+import { readWindow, type Window } from "./time.js";
 import { logger } from "./util/log.js";
 
 const log = logger("commands");
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Deps {
   daemon: Pick<
@@ -153,13 +152,18 @@ export async function logSessionIds(daemon: Deps["daemon"]): Promise<Set<string>
   const schedules = await daemon.schedules();
   return new Set(
     schedules
-      .filter((s) => summarizerArgs(s.prompt) === "daily")
+      .filter((s) => isSessionsCommand(s.prompt))
       .flatMap((s) => (s.sessions ?? []).map((x) => x.sessionId)),
   );
 }
 
-async function daily(deps: Deps, ctx: Context, caller: SessionRow): Promise<string> {
-  const sinceMs = deps.now() - DAY_MS;
+async function sessions(
+  deps: Deps,
+  ctx: Context,
+  caller: SessionRow,
+  window: Window,
+): Promise<string> {
+  const sinceMs = deps.now() - window.ms;
   const logs = await logSessionIds(deps.daemon);
   const side = sideOf(ctx.config, caller.agentId);
   // Federated ids are "peer:id".
@@ -173,7 +177,10 @@ async function daily(deps: Deps, ctx: Context, caller: SessionRow): Promise<stri
   const entries = await mapLimit(rows, ctx.config.concurrency, (row) =>
     summarize(deps, ctx, row, sinceMs),
   );
-  return formatDaily(entries.filter((e): e is Entry => e !== undefined));
+  return formatSessions(
+    entries.filter((e): e is Entry => e !== undefined),
+    window,
+  );
 }
 
 async function rollup(deps: Deps, ctx: Context, caller: SessionRow): Promise<string> {
@@ -202,8 +209,12 @@ export async function runCommand(
     const side = sideOf(ctx.config, caller.agentId);
     return scheduleDaily(deps.daemon, ctx.config, ctx.daemonConfig, deps.statePath, side, args);
   }
-  if (verb === "daily") {
-    return daily(deps, ctx, caller);
+  if (verb === "sessions") {
+    const window = readWindow(args);
+    if (!window) {
+      return "Usage: /hydra summarizer sessions [window], e.g. 12h, 3d, 1w or 1m (at most 30d)";
+    }
+    return sessions(deps, ctx, caller, window);
   }
   if ((await logSessionIds(deps.daemon)).has(caller.sessionId)) {
     return rollup(deps, ctx, caller);

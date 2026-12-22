@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parseSummarizerConfig, specFor } from "../src/config.js";
 import { parseDigest } from "../src/digest.js";
 import { rejectPermission } from "../src/pass.js";
+import { readWindow } from "../src/time.js";
 import type { ScheduleRow } from "../src/daemon.js";
 import { ensureSchedules, parseTime, scheduleDaily } from "../src/schedule.js";
 
@@ -124,4 +125,13 @@ test("the config sets when a new schedule runs, or that none is created", async 
   assert.equal(created.length, 2);
   assert.throws(() => parseSummarizerConfig('{"schedule":"noon"}'), /"schedule" must be/);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("readWindow takes hours, days, weeks and a month, up to 30 days", () => {
+  const days = (text: string) => (readWindow(text)?.ms ?? 0) / (24 * 60 * 60 * 1000);
+  assert.deepEqual(["", "12h", "3d", "1w", "4W", "1m"].map(days), [1, 0.5, 3, 7, 28, 30]);
+  assert.equal(readWindow("24h")?.label, "24h");
+  for (const bad of ["0d", "31d", "5w", "2m", "1y", "3"]) {
+    assert.equal(readWindow(bad), undefined, bad);
+  }
 });

@@ -19,6 +19,10 @@ export function summarizerArgs(prompt: string): string | undefined {
   return m ? (m[1] ?? "").trim() : undefined;
 }
 
+export function isSessionsCommand(prompt: string): boolean {
+  return /^sessions(\s|$)/.test(summarizerArgs(prompt) ?? "");
+}
+
 function textOf(content: unknown): string {
   if (Array.isArray(content)) {
     return content.map(textOf).join("");
@@ -189,10 +193,11 @@ export function capped(head: string, blocks: string[], maxChars: number): string
   return [clippedHead, omitted, ...kept].filter(Boolean).join("\n\n");
 }
 
-// Past `daily` replies recorded in a log session, oldest first.
+// Past one-day replies recorded in a log session, oldest first. Other windows
+// are left out so the rollup does not count work twice.
 export function dailyReplies(entries: HistoryEntry[]): string[] {
   return toTurns(entries)
-    .filter((t) => t.command && summarizerArgs(t.prompt!) === "daily")
+    .filter((t) => t.command && isSessionsCommand(t.prompt!))
     .map((t) => t.finalText.trim())
     .filter((text) => text.startsWith("Daily summary"));
 }

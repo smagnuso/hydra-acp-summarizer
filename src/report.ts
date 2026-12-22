@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
 import type { Digest } from "./digest.js";
+import { DAY_WINDOW, type Window } from "./time.js";
 
 export interface Entry {
   sessionId: string;
@@ -57,11 +58,15 @@ function needs(entry: Entry): string[] {
   ];
 }
 
-export function formatDaily(entries: Entry[]): string {
+export function formatSessions(entries: Entry[], window: Window): string {
+  // The rollup finds one-day replies by this prefix.
+  const name = window.ms === DAY_WINDOW.ms ? "Daily summary" : "Session summary";
   if (entries.length === 0) {
-    return "Daily summary: nothing in the last 24 hours.";
+    return `${name}: nothing in the last ${window.label}.`;
   }
-  const out = [`Daily summary, last 24h (${entries.length} session${entries.length === 1 ? "" : "s"})`];
+  const out = [
+    `${name}, last ${window.label} (${entries.length} session${entries.length === 1 ? "" : "s"})`,
+  ];
   const needy = entries.filter((e) => needs(e).length > 0);
   if (needy.length > 0) {
     out.push(

@@ -18,6 +18,7 @@ function fake(
   const cache = new Map<string, unknown>();
   const prompts: string[] = [];
   const detached: string[] = [];
+  const age = new Map<string, number>();
   const listeners = new Set<(params: unknown) => void>();
   let passes = 0;
   const row = (id: string): SessionRow => ({
@@ -25,7 +26,7 @@ function fake(
     agentId: sessions[id]?.agentId ?? "work-agent",
     cwd: "/work/repo",
     title: id,
-    updatedAt: new Date(RECENT).toISOString(),
+    updatedAt: new Date(age.get(id) ?? RECENT).toISOString(),
   });
   const deps: Deps = {
     now: () => NOW,
@@ -39,7 +40,7 @@ function fake(
       config: async () => ({ defaultAgent: "work-agent", defaultCwd: tmpdir() }),
       createSchedule: async () => ({ id: "n", prompt: "" }),
       updateSchedule: async () => ({ id: "s", prompt: "" }),
-      schedules: async () => [{ id: "s", prompt: "/hydra summarizer daily", sessions: [{ sessionId: "log" }] }],
+      schedules: async () => [{ id: "s", prompt: "/hydra summarizer sessions", sessions: [{ sessionId: "log" }] }],
     },
     rpc: {
       request: async <R>(method: string, params?: unknown): Promise<R> => {
@@ -76,8 +77,9 @@ function fake(
       },
     },
   };
-  const run = (id: string, verb = "") => runCommand(deps, id, verb, "", new AbortController().signal);
-  return { run, prompts, detached, cache };
+  const run = (id: string, verb = "", args = "") =>
+    runCommand(deps, id, verb, args, new AbortController().signal);
+  return { run, prompts, detached, cache, age };
 }
 
 const turn = (text: string) => new History().prompt(text, RECENT).say("ok", RECENT).done(RECENT);
@@ -126,19 +128,29 @@ test("a rewind discards the cached digest", async () => {
   assert.ok(!f.prompts[1]!.includes("<previous_digest>"));
 });
 
-test("daily skips log sessions, idle sessions and federated sessions", async () => {
+test("sessions takes a window", async () => {
+  const old = NOW - 2 * 24 * 60 * 60 * 1000;
+  const history = new History().prompt("older work", old).done(old);
+  const f = fake({ a: { history } });
+  f.age.set("a", old + 10);
+  assert.equal(await f.run("a", "sessions"), "Daily summary: nothing in the last 24h.");
+  assert.match(await f.run("a", "sessions", "3d"), /^Session summary, last 3d \(1 session\)/);
+  assert.match(await f.run("a", "sessions", "soon"), /^Usage/);
+});
+
+test("sessions skips log sessions, idle sessions and federated sessions", async () => {
   const f = fake({
     a: { history: turn("active work") },
     log: { history: turn("log chatter") },
     "peer:b": { history: turn("remote work") },
     c: { history: new History().prompt("old work", 1000).done(1000) },
   });
-  const out = await f.run("a", "daily");
+  const out = await f.run("a", "sessions");
   assert.match(out, /^Daily summary, last 24h \(1 session\)/);
   assert.equal(f.prompts.length, 1);
 });
 
-test("daily never crosses sides", async () => {
+test("sessions never crosses sides", async () => {
   const config = parseSummarizerConfig(
     JSON.stringify({
       summarizer: "work",
@@ -151,11 +163,11 @@ test("daily never crosses sides", async () => {
     b: { agentId: "claude-personal", history: turn("personal thing") },
   };
   const work = fake(sessions, config);
-  await work.run("a", "daily");
+  await work.run("a", "sessions");
   assert.ok(work.prompts.join().includes("work thing"));
   assert.ok(!work.prompts.join().includes("personal thing"));
   const personal = fake(sessions, config);
-  await personal.run("b", "daily");
+  await personal.run("b", "sessions");
   assert.ok(!personal.prompts.join().includes("work thing"));
 });
 
@@ -168,13 +180,13 @@ test("a pass that reaches for a tool is cancelled and discarded", async () => {
 
 test("an empty day makes no model call", async () => {
   const f = fake({ a: { history: new History() } });
-  assert.equal(await f.run("a", "daily"), "Daily summary: nothing in the last 24 hours.");
+  assert.equal(await f.run("a", "sessions"), "Daily summary: nothing in the last 24h.");
   assert.equal(f.prompts.length, 0);
 });
 
 test("the bare command in a log session rolls up past dailies", async () => {
   const history = new History()
-    .prompt("/hydra summarizer daily", RECENT)
+    .prompt("/hydra summarizer sessions", RECENT)
     .say("Daily summary, last 24h (1 session) MARKER", RECENT, true)
     .done(RECENT);
   const f = fake({ log: { history } });

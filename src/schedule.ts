@@ -2,13 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFAULT_TIME, sideOf, type DaemonConfig, type SummarizerConfig } from "./config.js";
 import type { Daemon, ScheduleRow } from "./daemon.js";
-import { summarizerArgs } from "./render.js";
+import { isSessionsCommand } from "./render.js";
 import { readTime, type TimeOfDay } from "./time.js";
 import { logger } from "./util/log.js";
 
 const log = logger("schedule");
 
-export const DAILY_PROMPT = "/hydra summarizer daily";
+export const DAILY_PROMPT = "/hydra summarizer sessions";
 const USAGE = "Usage: /hydra summarizer schedule [time], e.g. 11am, 11:30pm or 23:00";
 
 interface State {
@@ -51,7 +51,7 @@ function dailySchedules(
   const ours = (row: ScheduleRow): number =>
     row.owner?.name?.endsWith("summarizer") ? 0 : 1;
   return rows
-    .filter((r) => summarizerArgs(r.prompt) === "daily" && sideOf(config, agentOf(r)) === side)
+    .filter((r) => isSessionsCommand(r.prompt) && sideOf(config, agentOf(r)) === side)
     .sort((a, b) => ours(a) - ours(b));
 }
 

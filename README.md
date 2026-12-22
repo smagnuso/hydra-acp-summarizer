@@ -5,7 +5,7 @@ Session and daily summaries for [hydra-acp](https://github.com/smagnuso/hydra-ac
 | Command | Does |
 | --- | --- |
 | `/hydra summarizer` | summarizes this session |
-| `/hydra summarizer daily` | where each session active in the last 24 hours stands |
+| `/hydra summarizer sessions [window]` | where each session active in the window stands: the last day, or e.g. `12h`, `3d`, `1w`, `1m` (a month, 30 days; the longest allowed) |
 | `/hydra summarizer schedule [time]` | creates or enables the daily schedule, moving it to `time` if given (`11am`, `23:00`) |
 
 ## Install
@@ -45,7 +45,7 @@ Optional, in `~/.hydra-acp/summarizer.conf` (JSON). Without it, the daemon's
 }
 ```
 
-- `overrides` maps a session's agent to a summarizer. `daily` only covers
+- `overrides` maps a session's agent to a summarizer. `sessions` only covers
   sessions that use the same summarizer as the session you run it in.
 - In a summarizer, `agent`, `model` and `mode` are applied first; other keys are
   sent as agent config options.
