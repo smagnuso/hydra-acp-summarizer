@@ -1,6 +1,6 @@
 {
   "name": "@hydra-acp/summarizer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Session and daily summaries extension for hydra-acp.",
   "license": "MIT",
   "type": "module",
