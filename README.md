@@ -10,7 +10,19 @@ Session and daily summaries for [hydra-acp](https://github.com/smagnuso/hydra-ac
 
 ## Install
 
+From npm:
+
+```sh
+npm install -g @hydra-acp/cli @hydra-acp/summarizer
+hydra-acp extension add hydra-acp-summarizer
+hydra-acp extension start hydra-acp-summarizer
 ```
+
+Or from source:
+
+```sh
+git clone git@github.com:smagnuso/hydra-acp-summarizer.git
+cd hydra-acp-summarizer
 npm install
 npm run build
 hydra-acp extension add hydra-acp-summarizer --command node --args "$PWD/dist/index.js"
@@ -18,9 +30,12 @@ hydra-acp extension start hydra-acp-summarizer
 ```
 
 On first start it creates a **Daily summary** schedule for 3am, which spends
-money every day. Disable or delete it with `/hydra schedule` or
-`hydra schedule`; it is not recreated unless you run
-`/hydra summarizer schedule`.
+money every day. To install without it, first put `{ "schedule": false }` in the
+config file (see Config). Disable or delete a schedule with `/hydra schedule` or
+`hydra schedule`; a deleted one is not recreated unless the config names a time
+or you run `/hydra summarizer schedule`.
+
+`hydra-acp extension log hydra-acp-summarizer -f` follows its log.
 
 ## Cost and caching
 
