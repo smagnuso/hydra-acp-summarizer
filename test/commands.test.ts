@@ -142,7 +142,7 @@ test("sessions takes a window", async () => {
   const f = fake({ a: { history } });
   f.age.set("a", old + 10);
   assert.equal(await f.run("a", "sessions"), "Daily summary: nothing in the last 24h.");
-  assert.match(await f.run("a", "sessions", "3d"), /^Session summary, last 3d \(1 session, <1m\)/);
+  assert.match(await f.run("a", "sessions", "3d"), /^Session summary, last 3d \(1 session, <1m, \w{3}\)/);
   assert.match(await f.run("a", "sessions", "soon"), /^Usage/);
 });
 
@@ -154,7 +154,8 @@ test("sessions skips log sessions, idle sessions and federated sessions", async 
     c: { history: new History().prompt("old work", 1000).done(1000) },
   });
   const out = await f.run("a", "sessions");
-  assert.match(out, /^Daily summary, last 24h \(1 session, <1m\)/);
+  assert.match(out, /^Daily summary, last 24h \(1 session, <1m, [\d:]+[ap]m\)/);
+  assert.match(out, /\): v1/);
   assert.equal(f.prompts.length, 1);
 });
 
@@ -208,7 +209,7 @@ test("a fork does not count the history copied from its parent", async () => {
   const forked = RECENT - 100;
   history.prompt("fork work", forked).add(usage(1000, 1), forked).add(usage(3000, 2), forked).done(forked);
   const f = fake({ a: { history, forkedAt: forked } });
-  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, \$2\.00, 2k tokens\)/);
+  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, [\d:]+[ap]m, \$2\.00, 2k tokens\)/);
 });
 
 test("summaries report spend, with the part since the last one", async () => {
@@ -218,5 +219,5 @@ test("summaries report spend, with the part since the last one", async () => {
   assert.match(await f.run("a"), /\*\*Spend:\*\* <1m, \$2\.00, 2k tokens$/);
   history.prompt("more", RECENT).add(usage(7000, 5), RECENT).done(RECENT);
   assert.match(await f.run("a"), /<1m, \$5\.00, 6k tokens \(since last summary: <1m, \$3\.00, 4k tokens\)/);
-  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, \$5\.00, 6k tokens\)/);
+  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, [\d:]+[ap]m, \$5\.00, 6k tokens\)/);
 });

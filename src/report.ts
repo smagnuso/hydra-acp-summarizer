@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
 import { duration, formatDuration, shareTime, type Span } from "./activity.js";
+import { boundsOf, formatRange, sameDay } from "./range.js";
 import type { Digest } from "./digest.js";
 import { addSpend, formatSpend, type Spend } from "./spend.js";
 import { DAY_WINDOW, type Window } from "./time.js";
@@ -20,8 +21,8 @@ export interface Entry {
   spansSinceLast?: Span[];
 }
 
-function figures(ms: number, spend: Spend | undefined): string {
-  return [formatDuration(ms), spend ? formatSpend(spend) : ""].filter(Boolean).join(", ");
+function figures(ms: number, spend: Spend | undefined, range = ""): string {
+  return [formatDuration(ms), range, spend ? formatSpend(spend) : ""].filter(Boolean).join(", ");
 }
 
 const PREFIX = "hydra_session_";
@@ -90,9 +91,17 @@ export function formatSessions(entries: Entry[], window: Window): string {
   const shared = shareTime(entries.map((e) => e.spans ?? []));
   const times = new Map(entries.map((e, i) => [e, shared[i]!]));
   const timeOf = (list: Entry[]): number => list.reduce((sum, e) => sum + times.get(e)!, 0);
+  const overall = boundsOf(entries.flatMap((e) => e.spans ?? []));
+  // Times of day need a weekday once the report covers more than one.
+  const labelled = overall !== undefined && !sameDay(...overall);
+  const rangeOf = (list: Entry[]): string => {
+    const bounds = boundsOf(list.flatMap((e) => e.spans ?? []));
+    return bounds ? formatRange(...bounds, window.ms, labelled) : "";
+  };
   const total = figures(
     timeOf(entries),
     entries.reduce<Spend>((sum, e) => (e.spend ? addSpend(sum, e.spend) : sum), { tokens: 0 }),
+    rangeOf(entries),
   );
   const counted = `${entries.length} session${entries.length === 1 ? "" : "s"}`;
   const out = [`${name}, last ${window.label} (${counted}${total ? `, ${total}` : ""})`];
@@ -109,11 +118,12 @@ export function formatSessions(entries: Entry[], window: Window): string {
       .map((e) => {
         const d = e.digest;
         const head = `- ${sessionLink(e.sessionId)} ${e.title}`;
-        const spent = figures(times.get(e)!, e.spend);
+        const spent = figures(times.get(e)!, e.spend, rangeOf([e]));
         if (!d) {
           return `${head}${spent ? ` (${spent})` : ""}: summary unavailable (${e.error ?? "unknown error"})`;
         }
-        return `${head} (${[status(d), spent].filter(Boolean).join(", ")}):${d.progress || d.goal}${d.next_step ? ` Next: ${d.next_step}` : ""}`;
+        const detail = `${d.progress || d.goal}${d.next_step ? ` Next: ${d.next_step}` : ""}`;
+        return `${[head, `(${[status(d), spent].filter(Boolean).join(", ")})`].join(" ")}: ${detail}`;
       });
     out.push(`\n**${shortDir(dir)}**${dirTime ? ` (${dirTime})` : ""}\n${lines.join("\n")}`);
   }

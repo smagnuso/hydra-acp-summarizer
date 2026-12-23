@@ -52,6 +52,10 @@ Active time is an estimate: the stretches between a session's events, leaving
 out any of 10 minutes or more. Time shared by parallel sessions is divided
 between them, so totals do not exceed the clock.
 
+`sessions` also shows when work happened, first to last activity in local time,
+for each session and for the whole report. Windows longer than a day show days
+instead of times.
+
 Tokens are how much the context grew, as budgeter counts them, not billed
 tokens.
 
