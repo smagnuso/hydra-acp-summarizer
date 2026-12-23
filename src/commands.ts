@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import { activeSpans } from "./activity.js";
 import { MAX_UPDATES, readCache, stillValid, writeCache } from "./cache.js";
 import {
   sideOf,
@@ -22,6 +23,7 @@ import {
 } from "./render.js";
 import { formatSession, formatSessions, type Entry } from "./report.js";
 import { scheduleDaily } from "./schedule.js";
+import { spendOf } from "./spend.js";
 import { readWindow, type Window } from "./time.js";
 import { logger } from "./util/log.js";
 
@@ -123,8 +125,30 @@ async function summarize(
   try {
     const entries = await deps.daemon.history(row.sessionId);
     const turns = realTurns(entries);
-    if (turns.length === 0 || (sinceMs !== undefined && !turns.some((t) => t.at >= sinceMs))) {
+    // A fork starts with a copy of its parent's history, already counted there.
+    const forkedAt = row.forkedFromSessionId && row.createdAt ? Date.parse(row.createdAt) : 0;
+    const from = Math.max(forkedAt, sinceMs ?? 0);
+    if (turns.length === 0 || (sinceMs !== undefined && !turns.some((t) => t.at >= from))) {
       return undefined;
+    }
+    const own = entries.filter((e) => e.recordedAt >= forkedAt);
+    entry.spend = spendOf(own, (e) => e.recordedAt >= from);
+    entry.spans = activeSpans(own, from);
+    if (sinceMs === undefined) {
+      const cached = await readCache(deps.rpc, row.sessionId);
+      if (cached && stillValid(cached, sideOf(ctx.config, row.agentId), entries)) {
+        if (turns.some((t) => t.seq > cached.throughSeq)) {
+          // Usage reports can trail a turn, so count from the next prompt.
+          const next = entries.find(
+            (e) =>
+              (e.seq ?? 0) > cached.throughSeq &&
+              e.params?.update?.sessionUpdate === "prompt_received",
+          );
+          const first = next?.seq ?? cached.throughSeq + 1;
+          entry.sinceLast = spendOf(own, (e) => (e.seq ?? 0) >= first);
+          entry.spansSinceLast = activeSpans(own.filter((e) => (e.seq ?? 0) >= first));
+        }
+      }
     }
     entry.flags = (await deps.daemon.attention(row.sessionId)).map((f) => f.reason);
     entry.digest = await digestFor(deps, ctx, row, entry.title, entries, turns);

@@ -23,7 +23,7 @@ export function isSessionsCommand(prompt: string): boolean {
   return /^sessions(\s|$)/.test(summarizerArgs(prompt) ?? "");
 }
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (Array.isArray(content)) {
     return content.map(textOf).join("");
   }

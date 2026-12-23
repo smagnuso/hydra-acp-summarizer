@@ -11,7 +11,7 @@ const NOW = 100 * 24 * 60 * 60 * 1000;
 const RECENT = NOW - 1000;
 
 function fake(
-  sessions: Record<string, { agentId?: string; history: History }>,
+  sessions: Record<string, { agentId?: string; history: History; forkedAt?: number }>,
   config?: SummarizerConfig,
   before?: Record<string, unknown>,
 ) {
@@ -27,6 +27,9 @@ function fake(
     cwd: "/work/repo",
     title: id,
     updatedAt: new Date(age.get(id) ?? RECENT).toISOString(),
+    ...(sessions[id]?.forkedAt !== undefined
+      ? { forkedFromSessionId: "parent", createdAt: new Date(sessions[id].forkedAt).toISOString() }
+      : {}),
   });
   const deps: Deps = {
     now: () => NOW,
@@ -128,13 +131,18 @@ test("a rewind discards the cached digest", async () => {
   assert.ok(!f.prompts[1]!.includes("<previous_digest>"));
 });
 
+test("each listed session links to itself", async () => {
+  const f = fake({ hydra_session_abc: { history: turn("work") } });
+  assert.match(await f.run("hydra_session_abc", "sessions"), /- \[abc\]\(hydra:\/\/sessions\/hydra_session_abc\) /);
+});
+
 test("sessions takes a window", async () => {
   const old = NOW - 2 * 24 * 60 * 60 * 1000;
   const history = new History().prompt("older work", old).done(old);
   const f = fake({ a: { history } });
   f.age.set("a", old + 10);
   assert.equal(await f.run("a", "sessions"), "Daily summary: nothing in the last 24h.");
-  assert.match(await f.run("a", "sessions", "3d"), /^Session summary, last 3d \(1 session\)/);
+  assert.match(await f.run("a", "sessions", "3d"), /^Session summary, last 3d \(1 session, <1m\)/);
   assert.match(await f.run("a", "sessions", "soon"), /^Usage/);
 });
 
@@ -146,7 +154,7 @@ test("sessions skips log sessions, idle sessions and federated sessions", async 
     c: { history: new History().prompt("old work", 1000).done(1000) },
   });
   const out = await f.run("a", "sessions");
-  assert.match(out, /^Daily summary, last 24h \(1 session\)/);
+  assert.match(out, /^Daily summary, last 24h \(1 session, <1m\)/);
   assert.equal(f.prompts.length, 1);
 });
 
@@ -192,4 +200,23 @@ test("the bare command in a log session rolls up past dailies", async () => {
   const f = fake({ log: { history } });
   await f.run("log");
   assert.match(f.prompts[0]!, /<summaries>\n.*MARKER/);
+});
+
+test("a fork does not count the history copied from its parent", async () => {
+  const usage = (used: number, amount: number) => ({ sessionUpdate: "usage_update", used, cost: { amount } });
+  const history = new History().prompt("parent work", RECENT - 500).add(usage(9000, 8), RECENT - 500);
+  const forked = RECENT - 100;
+  history.prompt("fork work", forked).add(usage(1000, 1), forked).add(usage(3000, 2), forked).done(forked);
+  const f = fake({ a: { history, forkedAt: forked } });
+  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, \$2\.00, 2k tokens\)/);
+});
+
+test("summaries report spend, with the part since the last one", async () => {
+  const usage = (used: number, amount: number) => ({ sessionUpdate: "usage_update", used, cost: { amount } });
+  const history = turn("first task").add(usage(1000, 1), RECENT).add(usage(3000, 2), RECENT);
+  const f = fake({ a: { history } });
+  assert.match(await f.run("a"), /\*\*Spend:\*\* <1m, \$2\.00, 2k tokens$/);
+  history.prompt("more", RECENT).add(usage(7000, 5), RECENT).done(RECENT);
+  assert.match(await f.run("a"), /<1m, \$5\.00, 6k tokens \(since last summary: <1m, \$3\.00, 4k tokens\)/);
+  assert.match(await f.run("a", "sessions"), /\(1 session, <1m, \$5\.00, 6k tokens\)/);
 });

@@ -44,6 +44,17 @@ digest is cached on the session: nothing new means no call, and new turns are
 sent along with the old digest. It is rebuilt from the full history every 10
 updates.
 
+Summaries show each session's active time, cost and tokens, limited to the
+window for `sessions`. A fork counts only what happened after it was created.
+Sessions a session spawned are not added to it.
+
+Active time is an estimate: the stretches between a session's events, leaving
+out any of 10 minutes or more. Time shared by parallel sessions is divided
+between them, so totals do not exceed the clock.
+
+Tokens are how much the context grew, as budgeter counts them, not billed
+tokens.
+
 ## Config
 
 Optional, in `~/.hydra-acp/summarizer.conf` (JSON). Without it, the daemon's

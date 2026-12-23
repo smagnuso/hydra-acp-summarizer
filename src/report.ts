@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, sep } from "node:path";
+import { duration, formatDuration, shareTime, type Span } from "./activity.js";
 import type { Digest } from "./digest.js";
+import { addSpend, formatSpend, type Spend } from "./spend.js";
 import { DAY_WINDOW, type Window } from "./time.js";
 
 export interface Entry {
@@ -11,12 +13,23 @@ export interface Entry {
   flags: string[];
   digest?: Digest;
   error?: string;
+  spend?: Spend;
+  spans?: Span[];
+  // Only set when turns ran after an earlier summary.
+  sinceLast?: Spend;
+  spansSinceLast?: Span[];
+}
+
+function figures(ms: number, spend: Spend | undefined): string {
+  return [formatDuration(ms), spend ? formatSpend(spend) : ""].filter(Boolean).join(", ");
 }
 
 const PREFIX = "hydra_session_";
 
-function shortId(id: string): string {
-  return id.startsWith(PREFIX) ? id.slice(PREFIX.length) : id;
+// The TUI and browser both open a hydra://sessions link in place.
+function sessionLink(id: string): string {
+  const label = id.startsWith(PREFIX) ? id.slice(PREFIX.length) : id;
+  return `[${label}](hydra://sessions/${encodeURIComponent(id)})`;
 }
 
 export function shortDir(dir: string, home: string = homedir()): string {
@@ -34,6 +47,15 @@ function status(digest: Digest): string {
   return digest.outcome.replace("_", " ");
 }
 
+function spendLine(entry: Entry): string {
+  const total = figures(duration(entry.spans ?? []), entry.spend);
+  if (!total) {
+    return "";
+  }
+  const recent = figures(duration(entry.spansSinceLast ?? []), entry.sinceLast);
+  return `\n\n**Spend:** ${total}${recent ? ` (since last summary: ${recent})` : ""}`;
+}
+
 export function formatSession(entry: Entry): string {
   const d = entry.digest;
   if (!d) {
@@ -46,7 +68,8 @@ export function formatSession(entry: Entry): string {
     section("Decisions", d.decisions) +
     section("Open threads", d.open_threads) +
     section("Unresolved errors", d.unresolved_errors) +
-    (d.next_step ? `\n\n**Next:** ${d.next_step}` : "")
+    (d.next_step ? `\n\n**Next:** ${d.next_step}` : "") +
+    spendLine(entry)
   );
 }
 
@@ -64,27 +87,35 @@ export function formatSessions(entries: Entry[], window: Window): string {
   if (entries.length === 0) {
     return `${name}: nothing in the last ${window.label}.`;
   }
-  const out = [
-    `${name}, last ${window.label} (${entries.length} session${entries.length === 1 ? "" : "s"})`,
-  ];
+  const shared = shareTime(entries.map((e) => e.spans ?? []));
+  const times = new Map(entries.map((e, i) => [e, shared[i]!]));
+  const timeOf = (list: Entry[]): number => list.reduce((sum, e) => sum + times.get(e)!, 0);
+  const total = figures(
+    timeOf(entries),
+    entries.reduce<Spend>((sum, e) => (e.spend ? addSpend(sum, e.spend) : sum), { tokens: 0 }),
+  );
+  const counted = `${entries.length} session${entries.length === 1 ? "" : "s"}`;
+  const out = [`${name}, last ${window.label} (${counted}${total ? `, ${total}` : ""})`];
   const needy = entries.filter((e) => needs(e).length > 0);
   if (needy.length > 0) {
     out.push(
-      `\n**Needs you**\n${needy.map((e) => `- \`${shortId(e.sessionId)}\` ${e.title}: ${needs(e).join("; ")}`).join("\n")}`,
+      `\n**Needs you**\n${needy.map((e) => `- ${sessionLink(e.sessionId)} ${e.title}: ${needs(e).join("; ")}`).join("\n")}`,
     );
   }
   for (const dir of [...new Set(entries.map((e) => e.dir))].sort()) {
-    const lines = entries
-      .filter((e) => e.dir === dir)
+    const inDir = entries.filter((e) => e.dir === dir);
+    const dirTime = formatDuration(timeOf(inDir));
+    const lines = inDir
       .map((e) => {
         const d = e.digest;
-        const head = `- \`${shortId(e.sessionId)}\` ${e.title}`;
+        const head = `- ${sessionLink(e.sessionId)} ${e.title}`;
+        const spent = figures(times.get(e)!, e.spend);
         if (!d) {
-          return `${head}: summary unavailable (${e.error ?? "unknown error"})`;
+          return `${head}${spent ? ` (${spent})` : ""}: summary unavailable (${e.error ?? "unknown error"})`;
         }
-        return `${head} (${status(d)}): ${d.progress || d.goal}${d.next_step ? ` Next: ${d.next_step}` : ""}`;
+        return `${head} (${[status(d), spent].filter(Boolean).join(", ")}):${d.progress || d.goal}${d.next_step ? ` Next: ${d.next_step}` : ""}`;
       });
-    out.push(`\n**${shortDir(dir)}**\n${lines.join("\n")}`);
+    out.push(`\n**${shortDir(dir)}**${dirTime ? ` (${dirTime})` : ""}\n${lines.join("\n")}`);
   }
   return out.join("\n");
 }

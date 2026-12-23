@@ -6,6 +6,8 @@ export interface SessionRow {
   cwd: string;
   title?: string;
   updatedAt: string;
+  createdAt?: string;
+  forkedFromSessionId?: string;
   awaitingInput?: boolean;
   workspace?: { sourceCwd?: string };
   remote?: unknown;
